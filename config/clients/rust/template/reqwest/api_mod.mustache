@@ -1,0 +1,14 @@
+//! Low-level API generated from the OpenFGA OpenAPI definition.
+//!
+//! Each endpoint maps to one method. Most applications should use the
+//! higher-level [`OpenFgaClient`](crate::client::OpenFgaClient) instead.
+{{#apiInfo}}
+{{#apis}}
+{{#operations}}
+
+/// Operations of the `{{{classname}}}` group.
+pub mod {{{classFilename}}};
+pub use self::{{{classFilename}}}::{{{classname}}};
+{{/operations}}
+{{/apis}}
+{{/apiInfo}}

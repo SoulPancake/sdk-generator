@@ -13,6 +13,9 @@ GOLINT_DOCKER_TAG = latest-alpine
 BUSYBOX_DOCKER_TAG = 1
 GRADLE_DOCKER_TAG = 8.12-jdk17
 PYTHON_DOCKER_TAG = 3.10
+RUST_DOCKER_TAG = 1.93
+# The rust generator in v6.x predates async reqwest support.
+RUST_OPENAPI_GENERATOR_CLI_DOCKER_TAG = v7.26.0
 # Other config
 CONFIG_DIR = ${PWD}/config
 CLIENTS_OUTPUT_DIR = ${PWD}/clients
@@ -39,6 +42,7 @@ pull-docker-images:
 	docker pull mcr.microsoft.com/dotnet/sdk:${DOTNET_DOCKER_TAG}
 	docker pull busybox:${BUSYBOX_DOCKER_TAG}
 	docker pull gradle:${GRADLE_DOCKER_TAG}
+	docker pull rust:${RUST_DOCKER_TAG}
 
 ## Build custom Docker images
 build-docker-images: build-dotnet-multi-image
@@ -55,10 +59,31 @@ test: test-all-clients
 build: build-all-clients
 
 .PHONY: test-all-clients
-test-all-clients: test-client-js test-client-go test-client-dotnet test-client-python test-client-java
+test-all-clients: test-client-js test-client-go test-client-dotnet test-client-python test-client-java test-client-rust
 
 .PHONY: build-all-clients
-build-all-clients: build-client-js build-client-go build-client-dotnet build-client-python build-client-java
+build-all-clients: build-client-js build-client-go build-client-dotnet build-client-python build-client-java build-client-rust
+
+### Rust
+.PHONY: tag-client-rust
+tag-client-rust: test-client-rust
+	make utils-tag-client sdk_language=rust
+
+.PHONY: build-client-rust
+build-client-rust: build-openapi-streamed
+	# Rust structs cannot contain themselves by value: box the model fields that close the
+	# Userset -> Difference -> Userset and Node -> UsersetTreeDifference -> Node cycles.
+	spec="$$(mktemp)" && \
+		jq '.definitions.Difference["x-rust-box-fields"] = true | .definitions["UsersetTree.Difference"]["x-rust-box-fields"] = true' \
+			${DOCS_CACHE_DIR}/openfga.openapiv2.json > "$$spec" && \
+		mv "$$spec" ${DOCS_CACHE_DIR}/openfga.openapiv2.json
+	sdk_language=rust SDK_LANGUAGE=rust TMP_DIR="${TMP_DIR}" OPENAPI_GENERATOR_CLI_DOCKER_TAG=${RUST_OPENAPI_GENERATOR_CLI_DOCKER_TAG} \
+		./scripts/build_client.sh
+	make run-in-docker sdk_language=rust image=rust:${RUST_DOCKER_TAG} command="/bin/sh -c 'rustup component add rustfmt && rustfmt --edition 2024 src/constants.rs src/apis/*.rs src/models/*.rs'"
+
+.PHONY: test-client-rust
+test-client-rust: build-client-rust
+	make run-in-docker sdk_language=rust image=rust:${RUST_DOCKER_TAG} command="/bin/sh -c 'rustup component add clippy rustfmt && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features'"
 
 ### JavaScript
 .PHONY: tag-client-js

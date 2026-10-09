@@ -1,0 +1,68 @@
+[package]
+name = "{{{packageName}}}"
+version = "{{{packageVersion}}}" # x-release-please-version
+edition = "{{{rustEdition}}}"
+rust-version = "{{{rustVersion}}}"
+description = "{{{packageDescription}}}"
+authors = ["{{{author}}}"]
+license = "{{{licenseId}}}"
+repository = "https://{{{gitHost}}}/{{{gitUserId}}}/{{{gitRepoId}}}"
+homepage = "{{{websiteUrl}}}"
+documentation = "https://docs.rs/{{{packageName}}}"
+readme = "README.md"
+keywords = ["openfga", "authorization", "fga", "rebac", "zanzibar"]
+categories = ["api-bindings", "authentication", "web-programming::http-client"]
+exclude = [".github/", ".openapi-generator/", ".openapi-generator-ignore", "docs/", "bench/"]
+
+[features]
+default = ["rustls", "system-proxy"]
+# TLS via rustls with the platform certificate verifier.
+rustls = ["reqwest/rustls"]
+# TLS via the operating system library (OpenSSL, Secure Transport or SChannel).
+native-tls = ["reqwest/native-tls"]
+# Use the proxy configured in the operating system settings.
+system-proxy = ["reqwest/system-proxy"]
+# Record metrics through the OpenTelemetry global meter provider.
+opentelemetry = ["dep:opentelemetry"]
+
+[dependencies]
+bytes = "1.10"
+chrono = { version = "0.4.41", default-features = false, features = ["serde", "std"] }
+fastrand = "2.3"
+futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
+http = "1.3"
+httpdate = "1.0.3"
+opentelemetry = { version = "0.33", default-features = false, features = ["metrics"], optional = true }
+percent-encoding = "2.3"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "http2"] }
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.140"
+thiserror = "2.0.12"
+tokio = { version = "1.45", default-features = false, features = ["time", "sync"] }
+url = "2.5.4"
+uuid = { version = "1.17", features = ["v4"] }
+
+[dev-dependencies]
+futures = "0.3.31"
+opentelemetry = { version = "0.33", default-features = false, features = ["metrics"] }
+opentelemetry-stdout = { version = "0.33", default-features = false, features = ["metrics"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["metrics", "rt-tokio"] }
+tokio = { version = "1.45", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+wiremock = "0.6.3"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[[example]]
+name = "opentelemetry"
+required-features = ["opentelemetry"]

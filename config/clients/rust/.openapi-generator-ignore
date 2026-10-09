@@ -1,0 +1,26 @@
+# Maintained by hand in the SDK repository
+src/lib.rs
+src/api_client.rs
+src/client/**
+src/configuration.rs
+src/credentials.rs
+src/error.rs
+src/request.rs
+src/retry.rs
+src/streaming.rs
+src/telemetry.rs
+src/validation.rs
+tests/**
+examples/**
+bench/**
+scripts/**
+CHANGELOG.md
+Makefile
+deny.toml
+release-please-config.json
+.release-please-manifest.json
+
+# Unused files emitted by the rust generator
+src/apis/configuration.rs
+.travis.yml
+git_push.sh

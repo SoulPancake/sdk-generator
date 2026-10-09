@@ -1,0 +1,30 @@
+If a request fails with a 429 or 5xx response (except 501), or a network error, the SDK retries it up to {{defaultMaxRetry}} times with exponential backoff and jitter, starting at {{defaultMinWaitInMs}} milliseconds. A `Retry-After` header sent by the server takes precedence over the computed delay.
+
+Configure the retries with `RetryParams`, for every request or per call. `max_retry` may be at most {{retryMaxAllowedNumber}}.
+
+```rust
+use std::time::Duration;
+
+use {{crateName}}::client::{ClientCheckRequest, ClientConfiguration, OpenFgaClient, QueryOptions};
+use {{crateName}}::RetryParams;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?)
+            .store_id(std::env::var("FGA_STORE_ID")?)
+            // Retry up to 3 times, waiting at least 250 milliseconds.
+            .retry_params(RetryParams::new(3, Duration::from_millis(250))?)
+            .build()?,
+    )?;
+
+    // Disable retries for a single call.
+    let options = QueryOptions::default().retry_params(RetryParams::none());
+    let response = fga_client
+        .check(ClientCheckRequest::new("user:anne", "viewer", "document:roadmap"), &options)
+        .await?;
+    println!("{:?}", response.data.allowed);
+    Ok(())
+}
+```

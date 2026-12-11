@@ -1,0 +1,67 @@
+The API executor sends requests to any {{appName}} endpoint with the client's authentication, retries, default headers and telemetry. Use it for endpoints the SDK does not wrap yet, custom endpoints, or when you need the raw response.
+
+Build an `ApiRequest` from an operation name, used for telemetry, an HTTP method and a path template. `{store_id}` is filled in from the client configuration unless a path parameter overrides it; other path parameters are percent-encoded.
+
+#### Example: Calling a new "Custom Endpoint" endpoint and handling raw response
+
+```rust
+use {{crateName}}::http::Method;
+use {{crateName}}::{ApiRequest, RequestOptions};
+
+let request = ApiRequest::new("CustomEndpoint", Method::POST, "/stores/{store_id}/custom-endpoint")
+    .path_param("store_id", "01FQH7V8BEG3GPQW93KTRFR8JB")
+    .query_param("page_size", "20")
+    .json_body(&serde_json::json!({ "user": "user:bob", "action": "custom_action" }))?;
+let options = RequestOptions::default().header("X-Experimental-Feature", "enabled");
+let response = fga_client.api_executor().execute(request, Some(&options)).await?;
+println!("{} {:?}", response.status, response.raw_body);
+```
+
+#### Example: Calling a new "Custom Endpoint" endpoint and decoding response into a struct
+
+```rust
+use {{crateName}}::ApiRequest;
+use {{crateName}}::http::Method;
+
+#[derive(serde::Deserialize)]
+struct CustomEndpointResponse {
+    allowed: bool,
+    reason: String,
+}
+
+let request = ApiRequest::new("CustomEndpoint", Method::POST, "/stores/{store_id}/custom-endpoint")
+    .json_body(&serde_json::json!({ "user": "user:bob", "action": "custom_action" }))?;
+let response = fga_client
+    .api_executor()
+    .execute_json::<CustomEndpointResponse>(request, None)
+    .await?;
+println!("allowed: {}, reason: {}", response.data.allowed, response.data.reason);
+```
+
+#### Example: Calling streaming endpoints (e.g., StreamedListObjects)
+
+`execute_streaming` decodes a newline-delimited JSON response incrementally. Each `{"result": ...}` line is yielded as it arrives, and an `{"error": ...}` line ends the stream with an error.
+
+```rust
+use futures_util::TryStreamExt;
+use {{crateName}}::ApiRequest;
+use {{crateName}}::http::Method;
+use {{crateName}}::models::StreamedListObjectsResponse;
+
+let request = ApiRequest::new("StreamedListObjects", Method::POST, "/stores/{store_id}/streamed-list-objects")
+    .json_body(&serde_json::json!({
+        "type": "document",
+        "relation": "viewer",
+        "user": "user:anne",
+        "authorization_model_id": "01GXSA8YR785C4FYS3C0RTG7B1",
+    }))?;
+let mut stream = fga_client
+    .api_executor()
+    .execute_streaming::<StreamedListObjectsResponse>(request, None)
+    .await?;
+while let Some(item) = stream.try_next().await? {
+    println!("{}", item.object);
+}
+```
+
+For a complete walkthrough, see the [API executor example](examples/api_executor.rs).

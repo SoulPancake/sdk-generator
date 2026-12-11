@@ -180,3 +180,34 @@ jobs:
           echo "DIRTY: changes found"
           git status
           git diff
+
+  build-and-test-rust-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Replace with openfga/rust-sdk once the SDK moves to the openfga organization.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          repository: SoulPancake/rust-sdk-openfga
+          path: clients/fga-rust-sdk
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Run SDK Tests
+        run: make test-client-rust
+
+      - name: Check for SDK changes
+        run: |
+          cd clients/fga-rust-sdk
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "CLEAN: no changes found"
+            exit 0
+          fi
+          echo "DIRTY: changes found"
+          git status
+          git diff

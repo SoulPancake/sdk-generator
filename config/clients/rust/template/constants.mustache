@@ -1,0 +1,67 @@
+{{>partial_header}}
+//! SDK-wide constants shared with the other OpenFGA SDKs.
+
+use std::time::Duration;
+
+/// Version of this SDK.
+pub const SDK_VERSION: &str = "{{packageVersion}}"; // x-release-please-version
+
+/// Default `User-Agent` sent with every request.
+pub const USER_AGENT: &str = "{{{userAgent}}}"; // x-release-please-version
+
+/// Default API URL used when none is configured.
+pub const DEFAULT_API_URL: &str = "{{{defaultApiUrl}}}";
+
+/// Default number of retries for retryable failures.
+pub const DEFAULT_MAX_RETRY: u32 = {{defaultMaxRetry}};
+
+/// Upper bound accepted for [`RetryParams::max_retry`](crate::RetryParams::max_retry).
+pub const RETRY_MAX_ALLOWED_NUMBER: u32 = {{retryMaxAllowedNumber}};
+
+/// Default base delay of the exponential backoff.
+pub const DEFAULT_MIN_WAIT: Duration = Duration::from_millis({{defaultMinWaitInMs}});
+
+/// Upper bound of a single exponential backoff delay.
+pub const MAX_BACKOFF: Duration = Duration::from_secs({{maxBackoffTimeInSec}});
+
+/// Upper bound accepted for a server-provided `Retry-After` delay.
+pub const RETRY_HEADER_MAX_ALLOWABLE_DURATION: Duration = Duration::from_secs({{retryHeaderMaxAllowableDurationInSec}});
+
+/// Default per-request timeout.
+pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_millis({{defaultRequestTimeoutInMs}});
+
+/// Default connection timeout.
+pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_millis({{defaultConnectionTimeoutInMs}});
+
+/// Default number of requests a client method runs concurrently.
+pub const CLIENT_MAX_METHOD_PARALLEL_REQUESTS: usize = {{clientMaxMethodParallelRequests}};
+
+/// Default number of checks sent in a single `BatchCheck` request.
+pub const CLIENT_MAX_BATCH_SIZE: usize = {{clientMaxBatchSize}};
+
+/// Access tokens are refreshed this long before they expire.
+pub const TOKEN_EXPIRY_THRESHOLD_BUFFER: Duration = Duration::from_secs({{tokenExpiryThresholdBufferInSec}});
+
+/// Upper bound of the random jitter added to the token refresh buffer.
+pub const TOKEN_EXPIRY_JITTER: Duration = Duration::from_secs({{tokenExpiryJitterInSec}});
+
+/// Header carrying the name of the client method that issued a request.
+pub const CLIENT_METHOD_HEADER: &str = "{{clientMethodHeader}}";
+
+/// Header correlating the requests issued by one bulk client method call.
+pub const CLIENT_BULK_REQUEST_ID_HEADER: &str = "{{clientBulkRequestIdHeader}}";
+
+/// Standard HTTP header indicating how long to wait before retrying.
+pub const RETRY_AFTER_HEADER_NAME: &str = "{{retryAfterHeaderName}}";
+
+/// Rate-limit header indicating when to retry, used when `Retry-After` is absent.
+pub const RATE_LIMIT_RESET_HEADER_NAME: &str = "{{rateLimitResetHeaderName}}";
+
+/// Alternate spelling of [`RATE_LIMIT_RESET_HEADER_NAME`].
+pub const RATE_LIMIT_RESET_ALT_HEADER_NAME: &str = "{{rateLimitResetAltHeaderName}}";
+
+/// Header returned by OpenFGA with the server-side query duration in milliseconds.
+pub const QUERY_DURATION_HEADER_NAME: &str = "{{queryDurationHeaderName}}";
+
+/// Header returned by OpenFGA with the authorization model used for the query.
+pub const AUTHORIZATION_MODEL_ID_HEADER_NAME: &str = "openfga-authorization-model-id";

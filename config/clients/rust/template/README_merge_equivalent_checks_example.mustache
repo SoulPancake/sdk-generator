@@ -1,0 +1,15 @@
+```rust
+use {{crateName}}::client::{BatchCheckOptions, ClientBatchCheckItem, ClientBatchCheckRequest};
+
+let request = ClientBatchCheckRequest::new([
+    ClientBatchCheckItem::new("user:anne", "viewer", "document:roadmap"),
+    // With `define can_view: viewer`, sent once with the check above.
+    ClientBatchCheckItem::new("user:anne", "can_view", "document:roadmap"),
+]);
+let options = BatchCheckOptions::default()
+    // Required, either here or in the configuration
+    .authorization_model_id("01GXSA8YR785C4FYS3C0RTG7B1")
+    .merge_equivalent_checks(true);
+let response = fga_client.batch_check(request, &options).await?;
+println!("sent {:?} of {} checks", response.checks_sent, response.result.len());
+```

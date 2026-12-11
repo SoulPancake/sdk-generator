@@ -1,0 +1,141 @@
+Create the `OpenFgaClient` once and share it: it is cheap to clone, and clones share the connection pool and the cached access token. Creating a client per request loses connection reuse and, with client credentials, requests a new token every time.
+
+> The client retries requests up to {{defaultMaxRetry}} times on 429 and 5xx responses. See [Retries](#retries).
+
+#### No Credentials
+
+```rust
+use {{crateName}}::client::{ClientConfiguration, OpenFgaClient};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?) // required, e.g. https://api.{{sampleApiDomain}}
+            .store_id(std::env::var("FGA_STORE_ID")?) // not needed when calling `create_store` or `list_stores`
+            .authorization_model_id(std::env::var("FGA_MODEL_ID")?) // optional, recommended to be set for production
+            .build()?,
+    )?;
+    Ok(())
+}
+```
+
+#### API Token
+
+```rust
+use {{crateName}}::client::{ClientConfiguration, OpenFgaClient};
+use {{crateName}}::Credentials;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?)
+            .store_id(std::env::var("FGA_STORE_ID")?)
+            .authorization_model_id(std::env::var("FGA_MODEL_ID")?)
+            // Sent as the `Authorization: Bearer <token>` request header.
+            .credentials(Credentials::api_token(std::env::var("FGA_API_TOKEN")?))
+            .build()?,
+    )?;
+    Ok(())
+}
+```
+
+#### Client Credentials
+
+Access tokens are requested with the OAuth 2.0 client credentials grant, cached, and refreshed shortly before they expire. Concurrent requests share a single token request.
+
+```rust
+use {{crateName}}::client::{ClientConfiguration, OpenFgaClient};
+use {{crateName}}::{ClientCredentials, Credentials};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let credentials = ClientCredentials::new(
+        std::env::var("FGA_API_TOKEN_ISSUER")?, // e.g. issuer.{{sampleApiDomain}}, or a full token URL
+        std::env::var("FGA_CLIENT_ID")?,
+        std::env::var("FGA_CLIENT_SECRET")?,
+    )
+    .api_audience(std::env::var("FGA_API_AUDIENCE")?);
+
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?)
+            .store_id(std::env::var("FGA_STORE_ID")?)
+            .authorization_model_id(std::env::var("FGA_MODEL_ID")?)
+            .credentials(Credentials::ClientCredentials(credentials))
+            .build()?,
+    )?;
+    Ok(())
+}
+```
+
+#### OAuth2 Client Credentials
+
+Identity providers that expect `scope` instead of `audience` are supported by setting scopes, separated by spaces, and passing the full token URL.
+
+```rust
+use {{crateName}}::client::{ClientConfiguration, OpenFgaClient};
+use {{crateName}}::{ClientCredentials, Credentials};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let credentials = ClientCredentials::new(
+        std::env::var("FGA_API_TOKEN_ISSUER")?, // e.g. https://issuer.{{sampleApiDomain}}/oauth2/token
+        std::env::var("FGA_CLIENT_ID")?,
+        std::env::var("FGA_CLIENT_SECRET")?,
+    )
+    .scopes(std::env::var("FGA_SCOPES")?); // e.g. "read write"
+
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?)
+            .store_id(std::env::var("FGA_STORE_ID")?)
+            .credentials(Credentials::ClientCredentials(credentials))
+            .build()?,
+    )?;
+    Ok(())
+}
+```
+
+#### Timeouts and HTTP Client
+
+Each HTTP attempt times out after 10 seconds by default. Use `timeout` and `connect_timeout` to change this, or `http_client` to supply a preconfigured [`reqwest::Client`](https://docs.rs/reqwest/latest/reqwest/struct.Client.html), e.g. for custom TLS roots or a proxy. The SDK re-exports `reqwest` so the versions match.
+
+### Custom Headers
+
+#### Default Headers
+
+Headers set on the configuration are sent with every request.
+
+```rust
+use {{crateName}}::client::{ClientConfiguration, OpenFgaClient};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let fga_client = OpenFgaClient::new(
+        ClientConfiguration::builder()
+            .api_url(std::env::var("FGA_API_URL")?)
+            .store_id(std::env::var("FGA_STORE_ID")?)
+            .default_header("X-Custom-Header", "default-value")
+            .default_header("X-Request-Source", "my-app")
+            .build()?,
+    )?;
+    Ok(())
+}
+```
+
+#### Per-Request Headers
+
+Every method takes an options value with a `header` setter. Per-request headers override default headers with the same name.
+
+```rust
+use {{crateName}}::client::{ClientCheckRequest, QueryOptions};
+
+let options = QueryOptions::default()
+    .header("X-Request-Id", "123e4567-e89b-12d3-a456-426614174000")
+    .header("X-Custom-Header", "overrides-default");
+let response = fga_client
+    .check(ClientCheckRequest::new("user:anne", "viewer", "document:roadmap"), &options)
+    .await?;
+```

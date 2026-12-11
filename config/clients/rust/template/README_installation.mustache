@@ -1,0 +1,16 @@
+Add the crate to your project:
+
+```shell
+cargo add {{packageName}}
+```
+
+The client is asynchronous and runs on [Tokio](https://tokio.rs).
+
+| Feature | Default | Description |
+|---------|---------|-------------|
+| `rustls` | yes | TLS through [rustls](https://github.com/rustls/rustls) with the platform certificate verifier |
+| `native-tls` | no | TLS through the platform's native library instead of rustls |
+| `system-proxy` | yes | Honors the system proxy settings (`HTTPS_PROXY` and friends) |
+| `opentelemetry` | no | Records [OpenTelemetry metrics](#opentelemetry) |
+
+The minimum supported Rust version is {{rustVersion}}.

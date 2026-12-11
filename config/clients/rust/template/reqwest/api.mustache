@@ -1,0 +1,57 @@
+{{>partial_header}}
+use http::Method;
+
+use crate::api_client::ApiClient;
+use crate::error::Result;
+use crate::models;
+use crate::request::{ApiRequest, ApiResponse, RequestOptions};
+use crate::streaming::ResultStream;
+
+{{#operations}}
+/// Low-level client with one method per endpoint of the {{appName}} API.
+///
+/// Methods take the store and model identifiers explicitly and return the
+/// decoded body together with the HTTP status and headers. Every request goes
+/// through the shared [`ApiClient`], which handles authentication, retries and
+/// metrics.
+#[derive(Clone, Debug)]
+pub struct {{{classname}}} {
+    client: ApiClient,
+}
+
+impl {{{classname}}} {
+    /// Wraps `client`.
+    pub fn new(client: ApiClient) -> Self {
+        Self { client }
+    }
+
+    /// The client used to send requests.
+    pub fn api_client(&self) -> &ApiClient {
+        &self.client
+    }
+{{#operation}}
+
+    /// {{{summary}}}
+    ///
+    /// `{{httpMethod}} {{{path}}}`
+{{#isDeprecated}}
+    #[deprecated]
+{{/isDeprecated}}
+    pub async fn {{{operationId}}}(
+        &self,
+{{#allParams}}
+        {{{paramName}}}: {{^required}}Option<{{/required}}{{#isBodyParam}}&models::{{{dataType}}}{{/isBodyParam}}{{^isBodyParam}}{{#isString}}&str{{/isString}}{{^isString}}{{{dataType}}}{{/isString}}{{/isBodyParam}}{{^required}}>{{/required}},
+{{/allParams}}
+        options: Option<&RequestOptions>,
+    ) -> Result<{{#vendorExtensions.x-streaming}}ResultStream<models::{{{vendorExtensions.x-streaming-response-type}}}>{{/vendorExtensions.x-streaming}}{{^vendorExtensions.x-streaming}}ApiResponse{{#returnType}}<{{{returnType}}}>{{/returnType}}{{/vendorExtensions.x-streaming}}> {
+        let request = ApiRequest::new("{{{operationIdCamelCase}}}", Method::{{httpMethod}}, "{{{path}}}"){{#pathParams}}
+            .path_param("{{{baseName}}}", {{{paramName}}}){{/pathParams}}{{#queryParams}}
+            .query_opt("{{{baseName}}}", {{{paramName}}}){{/queryParams}}{{#bodyParam}}
+            .body_with_hints({{{paramName}}})?{{/bodyParam}};
+        self.client
+            .{{#vendorExtensions.x-streaming}}execute_streaming{{/vendorExtensions.x-streaming}}{{^vendorExtensions.x-streaming}}{{#returnType}}execute_json{{/returnType}}{{^returnType}}execute{{/returnType}}{{/vendorExtensions.x-streaming}}(request, options)
+            .await
+    }
+{{/operation}}
+}
+{{/operations}}

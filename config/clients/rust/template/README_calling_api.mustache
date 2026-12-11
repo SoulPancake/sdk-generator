@@ -1,0 +1,474 @@
+The snippets below assume `fga_client` is an [initialized](#initializing-the-api-client) `OpenFgaClient` and run in an async function whose error type accepts `{{crateName}}::Error`. Some use [`serde_json`](https://crates.io/crates/serde_json) and [`futures-util`](https://crates.io/crates/futures-util). Timestamps are [`jiff::Timestamp`](https://docs.rs/jiff/latest/jiff/struct.Timestamp.html) values, re-exported as `{{crateName}}::jiff`.
+
+Methods that send a single request return an `ApiResponse<T>`, which holds the decoded body in `data` along with the response status and headers. Methods that send several requests return their aggregated result. Each method takes an options value; `Default::default()` uses the configured store and authorization model.
+
+#### Stores
+
+##### List Stores
+
+Get a paginated list of stores.
+
+[API Documentation]({{apiDocsUrl}}/Stores/ListStores)
+
+```rust
+use {{crateName}}::client::ListStoresOptions;
+
+let options = ListStoresOptions::default()
+    .page_size(10)
+    .continuation_token("...")
+    .name("my-store"); // optional, filters by exact name
+let stores = fga_client.list_stores(&options).await?;
+// stores.data = ListStoresResponse { stores: [Store { id: "01FQH7V8BEG3GPQW93KTRFR8JB", name: "FGA Demo Store", .. }], continuation_token: "..." }
+```
+
+##### Create Store
+
+Initialize a store.
+
+[API Documentation]({{apiDocsUrl}}/Stores/CreateStore)
+
+```rust
+use {{crateName}}::client::ClientRequestOptions;
+use {{crateName}}::models::CreateStoreRequest;
+
+let store = fga_client
+    .create_store(CreateStoreRequest::new("FGA Demo"), &ClientRequestOptions::default())
+    .await?;
+// store.data = CreateStoreResponse { id: "01FQH7V8BEG3GPQW93KTRFR8JB", name: "FGA Demo", .. }
+
+// Use the new store for subsequent requests.
+fga_client.set_store_id(store.data.id)?;
+```
+
+##### Get Store
+
+Get information about the current store.
+
+[API Documentation]({{apiDocsUrl}}/Stores/GetStore)
+
+```rust
+use {{crateName}}::client::ClientRequestOptions;
+
+let store = fga_client.get_store(&ClientRequestOptions::default()).await?;
+// store.data = GetStoreResponse { id: "01FQH7V8BEG3GPQW93KTRFR8JB", name: "FGA Demo Store", .. }
+```
+
+##### Delete Store
+
+Delete a store.
+
+[API Documentation]({{apiDocsUrl}}/Stores/DeleteStore)
+
+```rust
+use {{crateName}}::client::ClientRequestOptions;
+
+fga_client.delete_store(&ClientRequestOptions::default()).await?;
+```
+
+#### Authorization Models
+
+##### Read Authorization Models
+
+Read all authorization models in the store, newest first.
+
+[API Documentation]({{apiDocsUrl}}/Authorization%20Models/ReadAuthorizationModels)
+
+```rust
+use {{crateName}}::client::PaginationOptions;
+
+let options = PaginationOptions::default().page_size(10).continuation_token("...");
+let models = fga_client.read_authorization_models(&options).await?;
+// models.data.authorization_models = [AuthorizationModel { id: "01GXSA8YR785C4FYS3C0RTG7B1", schema_version: "1.1", .. }, ..]
+```
+
+##### Write Authorization Model
+
+Create a new authorization model.
+
+[API Documentation]({{apiDocsUrl}}/Authorization%20Models/WriteAuthorizationModel)
+
+> Learn more about [the {{appName}} configuration language]({{docsUrl}}/configuration-language).
+
+> You can use the [{{appName}} CLI](https://github.com/openfga/cli) or the [{{appName}} VS Code extension](https://marketplace.visualstudio.com/items?itemName=openfga.openfga-vscode) to transform a model from the DSL to JSON.
+
+Models can be built from the typed structs in `models`, or deserialized from their JSON representation:
+
+```rust
+use {{crateName}}::client::ClientRequestOptions;
+use {{crateName}}::models::WriteAuthorizationModelRequest;
+
+let model: WriteAuthorizationModelRequest = serde_json::from_str(r#"{
+  "schema_version": "1.1",
+  "type_definitions": [
+    { "type": "user" },
+    {
+      "type": "document",
+      "relations": {
+        "writer": { "this": {} },
+        "viewer": { "union": { "child": [{ "this": {} }, { "computedUserset": { "relation": "writer" } }] } }
+      },
+      "metadata": {
+        "relations": {
+          "writer": { "directly_related_user_types": [{ "type": "user" }] },
+          "viewer": { "directly_related_user_types": [{ "type": "user" }] }
+        }
+      }
+    }
+  ]
+}"#)?;
+let response = fga_client
+    .write_authorization_model(model, &ClientRequestOptions::default())
+    .await?;
+// response.data.authorization_model_id = "01GXSA8YR785C4FYS3C0RTG7B1"
+```
+
+##### Read a Single Authorization Model
+
+Read a particular authorization model, by default the one configured on the client.
+
+[API Documentation]({{apiDocsUrl}}/Authorization%20Models/ReadAuthorizationModel)
+
+```rust
+use {{crateName}}::client::ModelOptions;
+
+let options = ModelOptions::default().authorization_model_id("01GXSA8YR785C4FYS3C0RTG7B1");
+let model = fga_client.read_authorization_model(&options).await?;
+// model.data.authorization_model = Some(AuthorizationModel { id: "01GXSA8YR785C4FYS3C0RTG7B1", .. })
+```
+
+##### Read the Latest Authorization Model
+
+Read the latest authorization model of the store.
+
+[API Documentation]({{apiDocsUrl}}/Authorization%20Models/ReadAuthorizationModel)
+
+```rust
+use {{crateName}}::client::ClientRequestOptions;
+
+let model = fga_client
+    .read_latest_authorization_model(&ClientRequestOptions::default())
+    .await?;
+// model.data.authorization_model = Some(AuthorizationModel { id: "01GXSA8YR785C4FYS3C0RTG7B1", .. })
+```
+
+#### Relationship Tuples
+
+##### Read Relationship Tuple Changes (Watch)
+
+Read the changes to relationship tuples, optionally filtered by object type or start time.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Tuples/ReadChanges)
+
+```rust
+use {{crateName}}::client::{ClientReadChangesRequest, PaginationOptions};
+
+let request = ClientReadChangesRequest::new()
+    .object_type("document")
+    .start_time("2022-01-01T00:00:00Z".parse::<{{crateName}}::jiff::Timestamp>().map_err(|e| {{crateName}}::Error::InvalidParameter(e.to_string()))?);
+let options = PaginationOptions::default().page_size(10).continuation_token("...");
+let changes = fga_client.read_changes(request, &options).await?;
+// changes.data = ReadChangesResponse { changes: [TupleChange { tuple_key: TupleKey { user, relation, object, .. }, operation: TupleOperation::Write, .. }], continuation_token: "..." }
+```
+
+##### Read Relationship Tuples
+
+Read the relationship tuples matching a filter. An empty filter reads every tuple in the store.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Tuples/Read)
+
+```rust
+use {{crateName}}::client::{ClientReadRequest, ReadOptions};
+
+// All tuples of a particular user, relation and object.
+let request = ClientReadRequest::new()
+    .user("user:81684243-9356-4421-8fbf-a4f8d36aa31b")
+    .relation("viewer")
+    .object("document:roadmap");
+
+// Or: all relations user:81684243-... has with any document.
+let request = ClientReadRequest::new()
+    .user("user:81684243-9356-4421-8fbf-a4f8d36aa31b")
+    .object("document:");
+
+let options = ReadOptions::default().page_size(10).continuation_token("...");
+let response = fga_client.read(request, &options).await?;
+// response.data = ReadResponse { tuples: [Tuple { key: TupleKey { user, relation, object, .. }, timestamp }], continuation_token: "..." }
+```
+
+##### Write (Create and Delete) Relationship Tuples
+
+Create and/or delete relationship tuples to update the system state.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Tuples/Write)
+
+###### Transaction mode (default)
+
+By default, all writes and deletes are sent in a single request, and either all of them succeed or none do. The server accepts up to 100 tuples per request.
+
+```rust
+use {{crateName}}::client::{ClientWriteRequest, WriteOptions};
+use {{crateName}}::models::{RelationshipCondition, TupleKey, TupleKeyWithoutCondition};
+
+let request = ClientWriteRequest::new()
+    .writes([
+        TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document:roadmap"),
+        TupleKey {
+            condition: Some(RelationshipCondition {
+                context: Some(serde_json::json!({ "ip_addr": "10.0.0.1" })),
+                ..RelationshipCondition::new("ViewCountLessThan200")
+            }),
+            ..TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document:budget")
+        },
+    ])
+    .deletes([TupleKeyWithoutCondition::new(
+        "user:81684243-9356-4421-8fbf-a4f8d36aa31b",
+        "writer",
+        "document:roadmap",
+    )]);
+let response = fga_client.write(request, &WriteOptions::default()).await?;
+```
+
+`write_tuples` and `delete_tuples` are shorthands for requests that only write or only delete.
+
+###### Non-transaction mode
+
+With transactions disabled, the tuples are split into chunks of `max_per_chunk` tuples, sent concurrently up to `max_parallel_requests` at a time. Each tuple in the response carries its own status, so a failed chunk does not fail the whole call.
+
+```rust
+use {{crateName}}::client::{ClientWriteRequest, ClientWriteStatus, TransactionOptions, WriteOptions};
+use {{crateName}}::models::TupleKey;
+
+let options = WriteOptions::default().transaction(
+    TransactionOptions::default()
+        .disable(true)
+        .max_per_chunk(1) // tuples per request
+        .max_parallel_requests(10), // concurrent requests
+);
+let response = fga_client
+    .write(
+        ClientWriteRequest::new().writes([TupleKey::new("user:anne", "viewer", "document:roadmap")]),
+        &options,
+    )
+    .await?;
+for write in &response.writes {
+    if write.status == ClientWriteStatus::Failure {
+        println!("{:?} failed: {:?}", write.tuple_key, write.error);
+    }
+}
+```
+
+#### Conflict Options for Write Operations
+
+By default, writing a tuple that already exists or deleting one that does not fails the request. `on_duplicate` and `on_missing` make the server ignore these conflicts instead. Requires {{appName}} [v1.10.0](https://github.com/openfga/openfga/releases/tag/v1.10.0) or later.
+
+```rust
+use {{crateName}}::client::{ClientWriteRequest, OnDuplicate, OnMissing, WriteOptions};
+use {{crateName}}::models::{TupleKey, TupleKeyWithoutCondition};
+
+let options = WriteOptions::default()
+    .on_duplicate(OnDuplicate::Ignore)
+    .on_missing(OnMissing::Ignore);
+let request = ClientWriteRequest::new()
+    .writes([TupleKey::new("user:anne", "viewer", "document:roadmap")])
+    .deletes([TupleKeyWithoutCondition::new("user:bob", "viewer", "document:roadmap")]);
+let response = fga_client.write(request, &options).await?;
+```
+
+#### Relationship Queries
+
+##### Check
+
+Check if a user has a particular relation with an object.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/Check)
+
+```rust
+use {{crateName}}::client::{ClientCheckRequest, QueryOptions};
+use {{crateName}}::models::{ConsistencyPreference, TupleKey};
+
+let request = ClientCheckRequest::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document:roadmap")
+    .contextual_tuples([TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "editor", "document:roadmap")])
+    .context(serde_json::json!({ "ViewCount": 100 }));
+let options = QueryOptions::default().consistency(ConsistencyPreference::HigherConsistency);
+let response = fga_client.check(request, &options).await?;
+// response.data = CheckResponse { allowed: Some(true), .. }
+```
+
+##### Batch Check
+
+Run a set of checks in batched requests to the server's `BatchCheck` endpoint. Requires {{appName}} [v1.8.0](https://github.com/openfga/openfga/releases/tag/v1.8.0) or later; use [Client Batch Check](#client-batch-check) with older servers.
+
+The checks are grouped into requests of `max_checks_per_batch` (default 50), sent concurrently up to `max_parallel_requests` (default 10) at a time. Each check gets a correlation id, generated unless one is set, and the results are returned in the order of the checks.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/BatchCheck)
+
+```rust
+use {{crateName}}::client::{BatchCheckOptions, ClientBatchCheckItem, ClientBatchCheckRequest};
+use {{crateName}}::models::TupleKey;
+
+let request = ClientBatchCheckRequest::new([
+    ClientBatchCheckItem::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document:roadmap")
+        .correlation_id("886224f6-04ab-4b13-bf8e-2a9f5d1f4c9e")
+        .contextual_tuples([TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "editor", "document:roadmap")])
+        .context(serde_json::json!({ "ViewCount": 100 })),
+    ClientBatchCheckItem::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "admin", "document:roadmap"),
+]);
+let options = BatchCheckOptions::default().max_checks_per_batch(50).max_parallel_requests(10);
+let response = fga_client.batch_check(request, &options).await?;
+for result in &response.result {
+    println!("{}: allowed={} error={:?}", result.correlation_id, result.allowed, result.error);
+}
+```
+
+A check the server returns no result for is reported with an error in its entry, so every check always has a result.
+
+{{#supportsMergeEquivalentChecks}}
+{{>README_merge_equivalent_checks}}
+
+- Set an authorization model ID and use credentials that can read the model. A missing model or store, a model read that returns 401 or 403, or failure to obtain an access token fails the batch before sending any checks.
+- Reuse the client, or its clones, to avoid extra model reads. Each client caches up to 32 models and evicts the least recently used model when the cache is full. Concurrent calls for the same uncached model share one read using the headers of the call that started it.
+- If a model read times out or returns an error such as 429 or 5xx, the SDK logs a warning through [`tracing`](https://docs.rs/tracing) and sends the checks unmerged. It skips retries for that read and tries again the next time it needs the model.
+- Provide unique correlation IDs of 1 to 36 ASCII letters, digits, `_` or `-`, or leave them unset and let the SDK generate them.
+- For batch check and model cache metrics, see [OpenTelemetry](docs/OpenTelemetry.md).
+
+{{/supportsMergeEquivalentChecks}}
+##### Client Batch Check
+
+Run a set of checks by sending one `Check` request per item, up to `max_parallel_requests` at a time. Works with any {{appName}} version. Results are returned in the order of the checks, each with its own `Result`.
+
+```rust
+use {{crateName}}::client::{ClientBatchCheckOptions, ClientCheckRequest};
+
+let checks = vec![
+    ClientCheckRequest::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document:roadmap"),
+    ClientCheckRequest::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "admin", "document:roadmap"),
+];
+let options = ClientBatchCheckOptions::default().max_parallel_requests(5);
+let responses = fga_client.client_batch_check(checks, &options).await?;
+for response in &responses {
+    println!("{} {}: {}", response.request.relation, response.request.object, response.allowed());
+}
+```
+
+##### Expand
+
+Expands the relationships in userset tree format.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/Expand)
+
+```rust
+use {{crateName}}::client::{ClientExpandRequest, QueryOptions};
+
+let response = fga_client
+    .expand(ClientExpandRequest::new("viewer", "document:roadmap"), &QueryOptions::default())
+    .await?;
+// response.data.tree = Some(UsersetTree { root: Some(Node { name: "document:roadmap#viewer", .. }) })
+```
+
+##### List Objects
+
+List the objects of a particular type that a user has a particular relation with.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/ListObjects)
+
+```rust
+use {{crateName}}::client::{ClientListObjectsRequest, QueryOptions};
+use {{crateName}}::models::TupleKey;
+
+let request = ClientListObjectsRequest::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "viewer", "document")
+    .contextual_tuples([TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "writer", "document:budget")])
+    .context(serde_json::json!({ "ViewCount": 100 }));
+let response = fga_client.list_objects(request, &QueryOptions::default()).await?;
+// response.data.objects = ["document:roadmap", "document:budget"]
+```
+
+##### Streamed List Objects
+
+Like List Objects, but the results are streamed as the server finds them, and the result count is not capped. Each object is yielded as soon as its line of the response arrives, so memory use does not grow with the number of results. Requires {{appName}} [v1.2.0](https://github.com/openfga/openfga/releases/tag/v1.2.0) or later.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/StreamedListObjects)
+
+```rust
+use futures_util::TryStreamExt;
+use {{crateName}}::client::{ClientListObjectsRequest, QueryOptions};
+
+let mut stream = fga_client
+    .streamed_list_objects(
+        ClientListObjectsRequest::new("user:anne", "can_read", "document"),
+        &QueryOptions::default(),
+    )
+    .await?;
+while let Some(item) = stream.try_next().await? {
+    println!("{}", item.object);
+}
+```
+
+Dropping the stream cancels the request.
+
+##### List Relations
+
+List the relations a user has with an object. This sends one `Check` per relation, like [Client Batch Check](#client-batch-check).
+
+```rust
+use {{crateName}}::client::{ClientBatchCheckOptions, ClientListRelationsRequest};
+
+let request = ClientListRelationsRequest::new(
+    "user:81684243-9356-4421-8fbf-a4f8d36aa31b",
+    "document:roadmap",
+    ["viewer", "editor", "owner"],
+);
+let response = fga_client.list_relations(request, &ClientBatchCheckOptions::default()).await?;
+// response.relations = ["viewer", "editor"]
+```
+
+##### List Users
+
+List the users who have a particular relation with an object.
+
+[API Documentation]({{apiDocsUrl}}/Relationship%20Queries/ListUsers)
+
+```rust
+use {{crateName}}::client::{ClientListUsersRequest, QueryOptions};
+use {{crateName}}::models::{FgaObject, TupleKey, UserTypeFilter};
+
+let request = ClientListUsersRequest::new(
+    FgaObject::new("document", "roadmap"),
+    "can_read",
+    [UserTypeFilter::new("user"), UserTypeFilter { relation: Some("member".into()), ..UserTypeFilter::new("team") }],
+)
+.contextual_tuples([TupleKey::new("user:81684243-9356-4421-8fbf-a4f8d36aa31b", "editor", "folder:product")])
+.context(serde_json::json!({ "ViewCount": 100 }));
+let response = fga_client.list_users(request, &QueryOptions::default()).await?;
+// response.data.users = [User { object: Some(FgaObject { type: "user", id: "81684243-9356-4421-8fbf-a4f8d36aa31b" }), .. }, User { userset: Some(UsersetUser { type: "team", id: "fga", relation: "member" }), .. }]
+```
+
+#### Assertions
+
+##### Read Assertions
+
+Read the assertions of an authorization model.
+
+[API Documentation]({{apiDocsUrl}}/Assertions/Read%20Assertions)
+
+```rust
+use {{crateName}}::client::ModelOptions;
+
+let response = fga_client.read_assertions(&ModelOptions::default()).await?;
+```
+
+##### Write Assertions
+
+Update the assertions of an authorization model, replacing the existing ones.
+
+[API Documentation]({{apiDocsUrl}}/Assertions/Write%20Assertions)
+
+```rust
+use {{crateName}}::client::ModelOptions;
+use {{crateName}}::models::{Assertion, AssertionTupleKey};
+
+let assertions = vec![Assertion::new(
+    AssertionTupleKey::new("document:roadmap", "viewer", "user:81684243-9356-4421-8fbf-a4f8d36aa31b"),
+    true,
+)];
+fga_client.write_assertions(assertions, &ModelOptions::default()).await?;
+```

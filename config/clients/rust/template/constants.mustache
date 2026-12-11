@@ -54,6 +54,12 @@ pub const CLIENT_BULK_REQUEST_ID_HEADER: &str = "{{clientBulkRequestIdHeader}}";
 /// Standard HTTP header indicating how long to wait before retrying.
 pub const RETRY_AFTER_HEADER_NAME: &str = "{{retryAfterHeaderName}}";
 
+/// Rate-limit header indicating when to retry, used when `Retry-After` is absent.
+pub const RATE_LIMIT_RESET_HEADER_NAME: &str = "{{rateLimitResetHeaderName}}";
+
+/// Alternate spelling of [`RATE_LIMIT_RESET_HEADER_NAME`].
+pub const RATE_LIMIT_RESET_ALT_HEADER_NAME: &str = "{{rateLimitResetAltHeaderName}}";
+
 /// Header returned by OpenFGA with the server-side query duration in milliseconds.
 pub const QUERY_DURATION_HEADER_NAME: &str = "{{queryDurationHeaderName}}";
 

@@ -46,7 +46,7 @@ impl {{{classname}}} {
     ) -> Result<{{#vendorExtensions.x-streaming}}ResultStream<models::{{{vendorExtensions.x-streaming-response-type}}}>{{/vendorExtensions.x-streaming}}{{^vendorExtensions.x-streaming}}ApiResponse{{#returnType}}<{{{returnType}}}>{{/returnType}}{{/vendorExtensions.x-streaming}}> {
         let request = ApiRequest::new("{{{operationIdCamelCase}}}", Method::{{httpMethod}}, "{{{path}}}"){{#pathParams}}
             .path_param("{{{baseName}}}", {{{paramName}}}){{/pathParams}}{{#queryParams}}
-            .query_opt("{{{baseName}}}", {{{paramName}}}{{#isDateTime}}.map(|v| v.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)){{/isDateTime}}){{/queryParams}}{{#bodyParam}}
+            .query_opt("{{{baseName}}}", {{{paramName}}}){{/queryParams}}{{#bodyParam}}
             .body_with_hints({{{paramName}}})?{{/bodyParam}};
         self.client
             .{{#vendorExtensions.x-streaming}}execute_streaming{{/vendorExtensions.x-streaming}}{{^vendorExtensions.x-streaming}}{{#returnType}}execute_json{{/returnType}}{{^returnType}}execute{{/returnType}}{{/vendorExtensions.x-streaming}}(request, options)

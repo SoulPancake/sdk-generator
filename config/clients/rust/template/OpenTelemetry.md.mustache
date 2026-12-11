@@ -15,8 +15,12 @@ In cases when metrics events are sent, they will not be viewable outside of infr
 | `fga-client.request.duration`      | Histogram | Yes                | Total request time for FGA requests, including retries, in milliseconds           |
 | `fga-client.query.duration`        | Histogram | Yes                | Time taken by the FGA server to process and evaluate the request, in milliseconds |
 | `fga-client.credentials.request`   | Counter   | Yes                | Total number of new token requests initiated using the Client Credentials flow    |
-| `fga-client.request.count`         | Counter   | Yes                | Total number of requests made by the SDK                                          |
+| `fga-client.request.count`         | Counter   | No                 | Total number of requests made by the SDK                                          |
 | `fga-client.http_request.duration` | Histogram | No                 | Time of each HTTP attempt, in milliseconds                                        |
+| `fga-client.batch_check.checks_requested` | Counter | Yes          | Checks passed to `batch_check` with `merge_equivalent_checks` on                  |
+| `fga-client.batch_check.checks_sent` | Counter | Yes              | Checks sent by `batch_check` with `merge_equivalent_checks` on                    |
+| `fga-client.model_cache.lookup`    | Counter   | Yes                | Authorization model cache lookups made by `merge_equivalent_checks`               |
+| `fga-client.batch_check.merge_fallback` | Counter | Yes            | `batch_check` calls sent unmerged because the model could not be read or grouped |
 
 `fga-client.query.duration` is recorded only when the server sends the `fga-query-duration-ms` response header.
 
@@ -31,6 +35,7 @@ In cases when metrics events are sent, they will not be viewable outside of infr
 | `fga-client.request.store_id`        | string | Yes                | Store ID that was sent as part of the request                                     |
 | `fga-client.response.model_id`       | string | Yes                | Authorization model ID that the FGA server used                                   |
 | `fga-client.user`                    | string | No                 | User associated with the action of the request for check and list users           |
+| `fga-client.model_cache.result`      | string | Yes                | `hit` or `miss`, for `fga-client.model_cache.lookup`                              |
 | `http.client.request.duration`       | int    | No                 | Duration for the SDK to complete the request, in milliseconds                     |
 | `http.host`                          | string | Yes                | Host identifier of the origin the request was sent to                             |
 | `http.request.method`                | string | Yes                | HTTP method for the request                                                       |
@@ -87,7 +92,9 @@ let telemetry = TelemetryConfig::default()
     .metric(Metric::HttpRequestDuration, AttributeSet::default_set())
     // Add the user to the request duration; mind the cardinality.
     .metric(Metric::RequestDuration, AttributeSet::default_set().with(Attribute::User))
-    .disable(Metric::RequestCount);
+    // Count every API call.
+    .metric(Metric::RequestCount, AttributeSet::default_set())
+    .disable(Metric::QueryDuration);
 
 let fga_client = OpenFgaClient::new(
     ClientConfiguration::builder()

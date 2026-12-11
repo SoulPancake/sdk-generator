@@ -1,4 +1,8 @@
-If a request fails with a 429 or 5xx response (except 501), or a network error, the SDK retries it up to {{defaultMaxRetry}} times with exponential backoff and jitter, starting at {{defaultMinWaitInMs}} milliseconds. A `Retry-After` header sent by the server takes precedence over the computed delay.
+If a request fails with a 429 or 5xx response (except 501), or a network error, the SDK retries it up to {{defaultMaxRetry}} times with exponential backoff and jitter, starting at {{defaultMinWaitInMs}} milliseconds. A `Retry-After` header sent by the server takes precedence over the computed delay, followed by `X-RateLimit-Reset` and `X-Rate-Limit-Reset`; delays between 1 second and {{retryHeaderMaxAllowableDurationInSec}} seconds are honoured.
+
+With client credentials, a request rejected with 401 is sent once more with a newly requested access token. This does not count as a retry.
+
+Retries and token requests are logged at the `DEBUG` level through [`tracing`](https://docs.rs/tracing) under the `{{crateName}}` target. The SDK never logs credentials, headers or request bodies.
 
 Configure the retries with `RetryParams`, for every request or per call. `max_retry` may be at most {{retryMaxAllowedNumber}}.
 

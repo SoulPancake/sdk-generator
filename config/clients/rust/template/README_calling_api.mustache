@@ -1,4 +1,4 @@
-The snippets below assume `fga_client` is an [initialized](#initializing-the-api-client) `OpenFgaClient` and run in an async function whose error type accepts `{{crateName}}::Error`. Some use [`serde_json`](https://crates.io/crates/serde_json), [`chrono`](https://crates.io/crates/chrono) and [`futures-util`](https://crates.io/crates/futures-util).
+The snippets below assume `fga_client` is an [initialized](#initializing-the-api-client) `OpenFgaClient` and run in an async function whose error type accepts `{{crateName}}::Error`. Some use [`serde_json`](https://crates.io/crates/serde_json) and [`futures-util`](https://crates.io/crates/futures-util). Timestamps are [`jiff::Timestamp`](https://docs.rs/jiff/latest/jiff/struct.Timestamp.html) values, re-exported as `{{crateName}}::jiff`.
 
 Methods that send a single request return an `ApiResponse<T>`, which holds the decoded body in `data` along with the response status and headers. Methods that send several requests return their aggregated result. Each method takes an options value; `Default::default()` uses the configured store and authorization model.
 
@@ -164,7 +164,7 @@ use {{crateName}}::client::{ClientReadChangesRequest, PaginationOptions};
 
 let request = ClientReadChangesRequest::new()
     .object_type("document")
-    .start_time(chrono::DateTime::parse_from_rfc3339("2022-01-01T00:00:00Z")?);
+    .start_time("2022-01-01T00:00:00Z".parse::<{{crateName}}::jiff::Timestamp>().map_err(|e| {{crateName}}::Error::InvalidParameter(e.to_string()))?);
 let options = PaginationOptions::default().page_size(10).continuation_token("...");
 let changes = fga_client.read_changes(request, &options).await?;
 // changes.data = ReadChangesResponse { changes: [TupleChange { tuple_key: TupleKey { user, relation, object, .. }, operation: TupleOperation::Write, .. }], continuation_token: "..." }
@@ -320,6 +320,18 @@ for result in &response.result {
 }
 ```
 
+A check the server returns no result for is reported with an error in its entry, so every check always has a result.
+
+{{#supportsMergeEquivalentChecks}}
+{{>README_merge_equivalent_checks}}
+
+- Set an authorization model ID and use credentials that can read the model. A missing model or store, a model read that returns 401 or 403, or failure to obtain an access token fails the batch before sending any checks.
+- Reuse the client, or its clones, to avoid extra model reads. Each client caches up to 32 models and evicts the least recently used model when the cache is full. Concurrent calls for the same uncached model share one read using the headers of the call that started it.
+- If a model read times out or returns an error such as 429 or 5xx, the SDK logs a warning through [`tracing`](https://docs.rs/tracing) and sends the checks unmerged. It skips retries for that read and tries again the next time it needs the model.
+- Provide unique correlation IDs of 1 to 36 ASCII letters, digits, `_` or `-`, or leave them unset and let the SDK generate them.
+- For batch check and model cache metrics, see [OpenTelemetry](docs/OpenTelemetry.md).
+
+{{/supportsMergeEquivalentChecks}}
 ##### Client Batch Check
 
 Run a set of checks by sending one `Check` request per item, up to `max_parallel_requests` at a time. Works with any {{appName}} version. Results are returned in the order of the checks, each with its own `Result`.

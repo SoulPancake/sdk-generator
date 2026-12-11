@@ -9,7 +9,11 @@
   "library": "reqwest",
   "supportAsync": true,
   "avoidBoxedModels": true,
-  "useChrono": true,
+  "useChrono": false,
+  "typeMappings": {
+    "DateTime": "jiff::Timestamp"
+  },
+  "languageSpecificPrimitives": ["jiff::Timestamp"],
   "bestFitInt": false,
   "topLevelApiClient": false,
   "rustEdition": "2024",
@@ -17,6 +21,11 @@
   "openTelemetryDocumentation": "docs/OpenTelemetry.md",
   "supportsStreamedListObjects": "streamed_list_objects",
   "supportsCallingOtherEndpoints": true,
+  "supportsMergeEquivalentChecks": true,
+  "mergeEquivalentChecksOptionName": "merge_equivalent_checks",
+  "mergeEquivalentChecksResponseField": "checks_sent",
+  "trueLiteral": "true",
+  "nullLiteral": "None",
   "files": {
     "constants.mustache": {
       "destinationFilename": "src/constants.rs",
